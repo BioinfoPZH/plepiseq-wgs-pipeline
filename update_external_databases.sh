@@ -284,6 +284,7 @@ if [[ "${database}" != "all" && ",${exclude}," == *",${database},"* ]]; then
     exit 0
 fi
 
+# Preserve the empty fifth argument when --limit_first_n is omitted.
 docker run --rm \
        --volume "${output}:/home/external_databases:rw" \
        ${EXTRA_VOLUMES} \
@@ -292,4 +293,4 @@ docker run --rm \
        -e UPDATER_USER="$(id -un)" \
        -e UPDATER_HOST="$(hostname)" \
        -e UPDATER_WORKSPACE="${output}" \
-       ${image_name} ${database} ${kraken_type} ${genus} ${cpus} ${limit_first_n} "${exclude}"
+       ${image_name} ${database} ${kraken_type} ${genus} ${cpus} "${limit_first_n}" "${exclude}"
