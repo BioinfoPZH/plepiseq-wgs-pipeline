@@ -15,8 +15,9 @@
 
 # This script is intended as an updater for both "viral" and "bacterial" pipelines
 
-# This script understands 5 positional arguments (database name, type of kraken database, bacterial genus, number of cpus, limit_first_n)
+# This script understands 6 positional arguments (database name, type of kraken database, bacterial genus, number of cpus, limit_first_n, exclude)
 # limit_first_n is optional and only used by enterobase and pubmlst downloaders for testing (empty = no limit)
+# exclude is an optional comma-separated list of database names. It overrides the database argument.
 # This script should never be run directly but using a wrapper script update_external_databases.sh
 # All values passed to this script are evaluated by update_external_databases.sh
 
@@ -531,6 +532,20 @@ kraken_type=$2
 genus=$3
 cpus=$4
 limit_first_n=${5:-}  # optional: limit records for enterobase/pubmlst (empty = no limit)
+exclude="${6:-}"      # optional: comma-separated names to skip; overrides db_name
+exclude="${exclude//[[:space:]]/}"
+
+# Return 0 when this database must not be updated.
+is_excluded() {
+    local name="$1"
+    local item
+    [ -z "${exclude}" ] && return 1
+    IFS=',' read -ra _exclude_items <<< "${exclude}"
+    for item in "${_exclude_items[@]}"; do
+        [ -n "${item}" ] && [ "${item}" = "${name}" ] && return 0
+    done
+    return 1
+}
 
 # -------------------------
 # Metadata for Python clients
@@ -556,51 +571,101 @@ if [ -z "${UPDATER_HOST}" ]; then
     UPDATER_HOST="$(hostname -f 2>/dev/null || hostname)"
 fi
 
+# A named database that is also excluded is a no-op. --exclude wins over --database.
+if [ "${db_name}" != "all" ] && is_excluded "${db_name}"; then
+        echo "Skipping ${db_name}: listed in --exclude (overrides --database)"
+        exit 0
+fi
+
 if [ ${db_name} == "all" ];then
+        if is_excluded kraken2; then echo "Skipping kraken2: listed in --exclude (overrides --database all)"; else
         echo "Downloading data for kraken2 at: $(date +"%H:%M %d-%m-%Y")"
 	update_kraken2 "$kraken_type" >> /dev/null 2>&1
+        fi
+        if is_excluded pangolin; then echo "Skipping pangolin: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for pangolin at: $(date +"%H:%M %d-%m-%Y")"
         update_pangolin >> /dev/null 2>&1
+        fi
+        if is_excluded freyja; then echo "Skipping freyja: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for freyja at: $(date +"%H:%M %d-%m-%Y")"
         update_freyja >> /dev/null 2>&1
+        fi
+        if is_excluded nextclade; then echo "Skipping nextclade: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for nextclade at: $(date +"%H:%M %d-%m-%Y")"
         update_nextclade >> /dev/null 2>&1
+        fi
+        if is_excluded amrfinder_plus; then echo "Skipping amrfinder_plus: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for AMRfinder_plus at: $(date +"%H:%M %d-%m-%Y")"
 	update_amrfinder >> /dev/null 2>&1
+        fi
+        if is_excluded kmerfinder; then echo "Skipping kmerfinder: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for kmerfinder at: $(date +"%H:%M %d-%m-%Y")"
 	update_kmerfinder >> /dev/null 2>&1
+        fi
+        if is_excluded metaphlan; then echo "Skipping metaphlan: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for metaphlan at: $(date +"%H:%M %d-%m-%Y")"
 	update_metaphlan >> /dev/null 2>&1
+        fi
+        if is_excluded pointfinder; then echo "Skipping pointfinder: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for pointfinder at: $(date +"%H:%M %d-%m-%Y")"
 	update_cge_db pointfinder_db >> /dev/null 2>&1
+        fi
+        if is_excluded disinfinder; then echo "Skipping disinfinder: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for disinfinder at: $(date +"%H:%M %d-%m-%Y")"
 	update_cge_db disinfinder_db >> /dev/null 2>&1
+        fi
+        if is_excluded mlstfinder; then echo "Skipping mlstfinder: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for mlst_db at: $(date +"%H:%M %d-%m-%Y")"
 	update_cge_db mlst_db "/home/kma/kma" >> /dev/null 2>&1
+        fi
+        if is_excluded plasmidfinder; then echo "Skipping plasmidfinder: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for plasmidfinder at: $(date +"%H:%M %d-%m-%Y")"
 	update_cge_db plasmidfinder_db >> /dev/null 2>&1
+        fi
+        if is_excluded resfinder; then echo "Skipping resfinder: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for resfinder at: $(date +"%H:%M %d-%m-%Y")"
 	update_cge_db resfinder_db >> /dev/null 2>&1
+        fi
+        if is_excluded spifinder; then echo "Skipping spifinder: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for spifinder at: $(date +"%H:%M %d-%m-%Y")"
 	update_cge_db spifinder_db >> /dev/null 2>&1
+        fi
+        if is_excluded speciesfinder; then echo "Skipping speciesfinder: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for speciesfinder at: $(date +"%H:%M %d-%m-%Y")"
 	update_speciesfinder >> /dev/null 2>&1
+        fi
+        if is_excluded virulencefinder; then echo "Skipping virulencefinder: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for virulencefinder at: $(date +"%H:%M %d-%m-%Y")"
 	update_cge_db virulencefinder_db >> /dev/null 2>&1
+        fi
+        if is_excluded vfdb; then echo "Skipping vfdb: listed in --exclude (overrides --database all)"; else
 	echo "Downloading data for vfcb at: $(date +"%H:%M %d-%m-%Y")"
 	update_vfdb ${cpus} >> /dev/null 2>&1
+        fi
+        if is_excluded mlst; then echo "Skipping mlst: listed in --exclude (overrides --database all)"; else
 	echo "Downloading MLST data at: $(date +"%H:%M %d-%m-%Y")"
 	update_mlst ${genus}  >> /dev/null 2>&1
+        fi
+        if is_excluded cgmlst; then echo "Skipping cgmlst: listed in --exclude (overrides --database all)"; else
 	echo "Downloading cgMLST data at: $(date +"%H:%M %d-%m-%Y")"
 	update_cgmlst ${genus} ${cpus} >> /dev/null 2>&1
+        fi
+        if is_excluded pubmlst; then echo "Skipping pubmlst: listed in --exclude (overrides --database all)"; else
 	echo "Downloading pubmlst data at: $(date +"%H:%M %d-%m-%Y")"
 	update_pubmlst ${cpus} >> /dev/null 2>&1
+        fi
+        if is_excluded enterobase; then echo "Skipping enterobase: listed in --exclude (overrides --database all)"; else
 	echo "Downloading enterobase data at: $(date +"%H:%M %d-%m-%Y")"
 	update_enterobase ${genus} >> /dev/null 2>&1
+        fi
+        if is_excluded phiercc; then echo "Skipping phiercc: listed in --exclude (overrides --database all)"; else
 	echo "Downloading hiercc data at: $(date +"%H:%M %d-%m-%Y")"
 	update_phiercc ${genus} >> /dev/null 2>&1
+        fi
+        if is_excluded alphafold; then echo "Skipping alphafold: listed in --exclude (overrides --database all)"; else
 	echo "Downloading swissprot and uniref50 for viral sequences at: $(date +"%H:%M %d-%m-%Y")"
 	update_alphafold >> /dev/null 2>&1
+        fi
 elif [ ${db_name} == "kraken2" ]; then
 	update_kraken2 "$kraken_type" >> /dev/null 2>&1
 elif [ ${db_name} == "pangolin" ]; then

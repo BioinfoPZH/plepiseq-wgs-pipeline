@@ -21,10 +21,11 @@ image_name="plepiseq-wgs-pipeline-updater:latest" #  name of the image within wh
 cpus=1
 limit_first_n="" # optional: limit number of records downloaded (for enterobase and pubmlst testing)
 credentials_file="" # path to key=value credentials file on host; required for enterobase, pubmlst, cgmlst, mlst, and all
+exclude="" # comma-separated database names to skip; overrides --database
 
 # Function to display help message
 function show_help() {
-    echo "Usage: $0 --database <string> --output <path> --image_name <string> [--cpus <int> --kraken_type <type> --genus <Salmonella|Escherichia|Campylobacter|all> --limit_first_n <int>] [--credentials_file <path>]"
+    echo "Usage: $0 --database <string> --output <path> --image_name <string> [--exclude <db,db>] [--cpus <int> --kraken_type <type> --genus <Salmonella|Escherichia|Campylobacter|all> --limit_first_n <int>] [--credentials_file <path>]"
     echo
     echo "Options:"
     echo "  --database      Name of the database to download or update"
@@ -32,6 +33,8 @@ function show_help() {
     echo "                  amrfinder_plus mlst cgmlst disinfinder resfinder vfdb enterobase"
     echo "                  kmerfinder metaphlan phiercc pubmlst pointfinder plasmidfinder virulencefinder"
     echo "                  spifinder speciesfinder mlstfinder pangolin nextclade kraken2 freyja alphafold all"
+    echo "  --exclude       Comma-separated databases to skip. Overrides --database, including 'all'"
+    echo "                  and a --database value that names the same database. Example: --exclude metaphlan"
     echo "  --output        Path to save the downloaded database. Each database is placed in a separete subdirectory"
     echo "                  Sciezka do katalogu z bazami, dla kazdej bazy zostanie stworzony wlasny podkatalog "
     echo "  --image_name    Full name of the docker image (with tag) used for updates"
@@ -57,7 +60,7 @@ function show_help() {
     echo "                        See sample_credentials.txt for the expected format."
 }
 
-OPTIONS=$(getopt -o h --long database:,output:,cpus:,image_name:,kraken_type:,genus:,limit_first_n:,credentials_file:,help -- "$@")
+OPTIONS=$(getopt -o h --long database:,output:,cpus:,image_name:,kraken_type:,genus:,limit_first_n:,credentials_file:,exclude:,help -- "$@")
 
 eval set -- "$OPTIONS"
 
@@ -102,6 +105,10 @@ while true; do
             credentials_file="$2"
             shift 2
             ;;
+        --exclude)
+            exclude="$2"
+            shift 2
+            ;;
         -h|--help)
             show_help
             exit 0
@@ -135,6 +142,37 @@ if [ ${CORRECT_DB} -eq 0 ]; then
     echo "Error: Provide incorrect argument to --database"
     show_help
     exit 1
+fi
+
+## --exclude wins over --database. Names must be real databases, not "all".
+EXCLUDE_DB=(amrfinder_plus mlst cgmlst disinfinder resfinder vfdb enterobase kmerfinder metaphlan phiercc pubmlst pointfinder plasmidfinder virulencefinder spifinder speciesfinder mlstfinder pangolin nextclade kraken2 freyja alphafold)
+exclude="${exclude//[[:space:]]/}"
+if [[ -n "${exclude}" ]]; then
+    normalized_exclude=""
+    IFS=',' read -ra EXCLUDE_ITEMS <<< "${exclude}"
+    for item in "${EXCLUDE_ITEMS[@]}"; do
+        [[ -z "${item}" ]] && continue
+        known=0
+        for var in "${EXCLUDE_DB[@]}"; do
+            if [[ "${item}" == "${var}" ]]; then
+                known=1
+                break
+            fi
+        done
+        if [[ ${known} -eq 0 ]]; then
+            echo "Error: invalid --exclude entry '${item}'."
+            echo "       Allowed: ${EXCLUDE_DB[*]}"
+            exit 1
+        fi
+        if [[ ",${normalized_exclude}," != *",${item},"* ]]; then
+            if [[ -n "${normalized_exclude}" ]]; then
+                normalized_exclude="${normalized_exclude},${item}"
+            else
+                normalized_exclude="${item}"
+            fi
+        fi
+    done
+    exclude="${normalized_exclude}"
 fi
 
 ## output path is provided
@@ -218,6 +256,7 @@ fi
 echo "Database: $database"
 echo "Output Path: $output"
 echo "Docker image: ${image_name}"
+[[ -n "${exclude}" ]] && echo "Exclude (overrides --database): ${exclude}"
 echo "Downloading all databases may take several hours"
 [[ "$database" == "kraken2" ]] && echo "Kraken Type: ${kraken_type}"
 [[ "$database" == "mlst"  ||  "$database" == "cgmlst" || "$database" == "enterobase" ]] && echo "Genus: ${genus}"
@@ -239,6 +278,12 @@ if [[ -n "$credentials_file" ]]; then
 fi
 
 
+# A single named database that is also excluded never starts the container.
+if [[ "${database}" != "all" && ",${exclude}," == *",${database},"* ]]; then
+    echo "Skipping ${database}: listed in --exclude, which overrides --database"
+    exit 0
+fi
+
 docker run --rm \
        --volume "${output}:/home/external_databases:rw" \
        ${EXTRA_VOLUMES} \
@@ -247,4 +292,4 @@ docker run --rm \
        -e UPDATER_USER="$(id -un)" \
        -e UPDATER_HOST="$(hostname)" \
        -e UPDATER_WORKSPACE="${output}" \
-       ${image_name} ${database} ${kraken_type} ${genus} ${cpus} ${limit_first_n}
+       ${image_name} ${database} ${kraken_type} ${genus} ${cpus} ${limit_first_n} "${exclude}"

@@ -1,6 +1,10 @@
 # Changelog
 All notable changes to this project will be documented in this file.
 
+## [1.8.3pre1] - 2026-12-11
+### Added
+- `update_external_databases.sh --exclude` skips named databases and overrides `--database`, including `all`. Temporary workaround so MetaPhlAn can stay on the NumPy-1.23-compatible index while the bacterial image is still pinned to `numpy==1.23.4`.
+
 ## [1.8.2] - 2026-09-24
 ### Fixed
 - Local pHierCC assignment now uses an exact pre-computed `local_*` clustering row when it is present in the weekly clustering assets, preserving relationships between local profiles. Profiles not yet clustered continue to use the closest external ST and allelic-distance fallback.
