@@ -55,11 +55,12 @@ RUN git clone --branch v3.3.0 --single-branch https://github.com/soedinglab/hh-s
     && popd \
     && rm -rf /tmp/hh-suite
 
-# Install Miniconda package manager.
-RUN wget -q -P /tmp \
-  https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh \
-    && bash /tmp/Miniconda3-latest-Linux-x86_64.sh -b -p /opt/conda \
-    && rm /tmp/Miniconda3-latest-Linux-x86_64.sh
+# Pin a Miniconda installer from before the channel-guide dependency on newer Conda.
+RUN wget -q -O /tmp/miniconda.sh \
+    https://repo.anaconda.com/miniconda/Miniconda3-py311_25.7.0-2-Linux-x86_64.sh \
+    && echo "e072c062a7e017732c97963ef0d9a1cb474b92b7f25c8a032f9632cfe75add4f  /tmp/miniconda.sh" | sha256sum --check \
+    && bash /tmp/miniconda.sh -b -p /opt/conda \
+    && rm /tmp/miniconda.sh
 
 # Install Conda packages.
 ENV PATH="/opt/conda/bin:$PATH"
@@ -72,8 +73,17 @@ RUN conda install  --yes -c nvidia -c conda-forge conda==24.11.2 pip python=3.11
 # RUN conda install --yes --channel conda-forge -c nvidia openmm pdbfixer 
 
 COPY . /app/alphafold
-RUN wget -q -P /app/alphafold/alphafold/common/ \
-  https://git.scicore.unibas.ch/schwede/openstructure/-/raw/7102c63615b64735c4941278d92b554ec94415f8/modules/mol/alg/src/stereo_chemical_props.txt
+# Fall back to a commit-pinned copy if the OpenStructure host is unavailable.
+RUN props=/app/alphafold/alphafold/common/stereo_chemical_props.txt; \
+    for url in \
+        https://git.scicore.unibas.ch/schwede/openstructure/-/raw/7102c63615b64735c4941278d92b554ec94415f8/modules/mol/alg/src/stereo_chemical_props.txt \
+        https://raw.githubusercontent.com/sai-advaith/guided_alphafold/dd37e7e97c56983a2c33c2c194ca43dc0d5c2502/src/utils/openfold_violations/stereo_chemical_props.txt; do \
+        if wget --no-verbose --timeout=20 --tries=1 -O "${props}" "${url}" \
+            && echo "24510899eeb49167cffedec8fa45363a4d08279c0c637a403b452f7d0ac09451  ${props}" | sha256sum --check; then \
+            exit 0; \
+        fi; \
+    done; \
+    exit 1
 
 # Install pip packages.
 RUN python3 -m pip install --no-cache-dir -U pip wheel "setuptools<70" Cython \
